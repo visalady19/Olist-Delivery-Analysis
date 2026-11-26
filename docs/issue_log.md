@@ -1,0 +1,31 @@
+# Log Masalah Kualitas Data (Issue Log)
+
+Semua temuan kualitas data dicatat di sini, termasuk temuan yang sudah dicek dan tidak diubah, beserta alasan setiap keputusan.
+
+| No | Tabel | Kolom | Temuan | Baris terdampak | Tindakan | Alasan |
+|---:|---|---|---|---:|---|---|
+| 1 | order_reviews | (seluruh tabel) | Berisi 100.000 baris, sementara beberapa referensi menyebut 99.224 | – | Integritas dicek; tidak ada perubahan | `review_score` hanya berisi 1–5, serta `review_id` dan tanggal valid, sehingga tidak ada baris yang rusak saat impor. Perbedaan ini kemungkinan karena versi dataset yang berbeda. |
+| 2 | customers | customer_unique_id | Nilai berulang: 96.096 nilai unik dari 99.441 baris. 2.997 orang berbelanja lebih dari sekali. | 3.345 | Dipertahankan | Orang yang sama berbelanja beberapa kali. Ini perilaku yang wajar, dan nanti dibutuhkan untuk mengukur pelanggan berulang. |
+| 3 | customers | customer_zip_code_prefix | Kode berbentuk angka. Kalau disimpan sebagai angka, 23.995 kode kehilangan angka 0 di depan (contoh `09790` → `9790`). | 23.995 | Disimpan sebagai Text | Kode pos adalah identitas, bukan angka untuk dihitung. |
+| 4 | sellers | seller_zip_code_prefix | Kode berbentuk angka | – | Disimpan sebagai Text | Alasan sama dengan No. 3. |
+| 5 | order_items | order_id | Berulang: 98.666 nilai unik dari 112.650 baris | 13.984 | Dipertahankan | 1 baris = 1 barang. Kunci sebenarnya adalah `order_id + order_item_id`, dengan 0 duplikat. |
+| 6 | order_items vs orders | order_id | 775 pesanan tidak memiliki barang | 775 | Dipertahankan | Status pesanan tersebut:<br>• unavailable: 603<br>• canceled: 164<br>• created: 5<br>• invoiced: 2<br>• shipped: 1<br>Sebagian besar adalah pesanan yang tidak pernah diproses. Tidak relevan untuk analisis keterlambatan. |
+| 7 | order_payments | order_id | Berulang: 99.440 nilai unik dari 103.886 baris. 2.961 pesanan memakai lebih dari satu pembayaran. | 4.446 | Dipertahankan | Satu pesanan bisa dibayar dengan beberapa metode. Kuncinya adalah `order_id + payment_sequential`, dengan 0 duplikat. |
+| 8 | order_payments vs orders | order_id | 1 pesanan delivered tidak memiliki data pembayaran (`bfbd0f9bdef84302105ad712db648a6c`) | 1 | Dipertahankan, dicatat | Anomali tunggal. Tidak memengaruhi analisis keterlambatan. |
+| 9 | order_reviews | review_id | Tidak unik: 99.173 nilai unik dari 100.000 baris. 802 ulasan terhubung ke lebih dari satu pesanan. | 827 | Dipertahankan | Ulasan yang sama tampaknya terhubung ke beberapa pesanan. Gabungan `review_id + order_id` unik (0 duplikat). |
+| 10 | order_reviews | order_id | 555 pesanan memiliki lebih dari satu ulasan | 559 | Dirata-ratakan per pesanan (Group By) sebelum merge | Merge langsung akan menggandakan baris pesanan. Rata-rata menjaga satu skor per pesanan. Akibatnya, 128 pesanan memiliki skor desimal (contoh 4,5). |
+| 11 | order_reviews | review_comment_title, review_comment_message | 88.285 (88%) dan 58.247 (58%) kosong | 88.285 / 58.247 | Tidak diisi. Ditambah penanda `has_comment` (Yes/No). | Komentar bersifat opsional, jadi sel kosong berarti pelanggan tidak menulis komentar. Bukan data yang hilang. |
+| 12 | orders | kolom tanggal pengiriman | Kosong untuk pesanan yang tidak terkirim:<br>• shipped: 1.107<br>• canceled: 619<br>• unavailable: 609<br>• invoiced: 314<br>• processing: 301<br>• created: 5<br>• approved: 2 | 2.957 | Dibiarkan null. `delivery_status` = "Not Delivered". | Wajar: pesanan ini memang belum atau tidak pernah sampai ke pelanggan. |
+| 13 | orders | order_delivered_customer_date | Berstatus `delivered` tapi tidak memiliki tanggal diterima | 8 | Dikeluarkan dari analisis keterlambatan (baris tetap disimpan) | Anomali: pesanan delivered seharusnya memiliki tanggal diterima. |
+| 14 | orders | order_delivered_customer_date | Berstatus `canceled` tapi memiliki tanggal diterima | 6 | Dikeluarkan dari analisis keterlambatan (baris tetap disimpan) | Status dan tanggal saling bertentangan. Analisis hanya memakai pesanan `delivered`. |
+| 15 | orders | order_delivered_carrier_date | Diserahkan ke kurir **sebelum** waktu pembelian | 166 | Dipertahankan, dicatat | Ketidaksesuaian timestamp dari sistem sumber. Jumlahnya sangat kecil. |
+| 16 | orders | order_delivered_customer_date | Diterima pelanggan sebelum waktu persetujuan pembayaran | 61 | Dipertahankan, dicatat | Ketidaksesuaian timestamp. Lama pengiriman dihitung dari tanggal pembelian, bukan tanggal persetujuan. |
+| 17 | orders | delivery_days | Dicek apakah ada nilai negatif (diterima sebelum dibeli) | 0 | Tidak ada tindakan | Tidak ditemukan nilai yang mustahil. Rentang: 0–210 hari. |
+| 18 | orders | delivery_days | Pengiriman sangat lama: 298 pesanan delivered butuh lebih dari 60 hari (maks. 210) | 298 | Dipertahankan | Bisa jadi keterlambatan ekstrem yang nyata. Tidak dihapus tanpa bukti bahwa datanya salah. |
+| 19 | orders | review_score (setelah merge) | Dicek apakah ada pesanan tanpa ulasan | 0 | Tidak ada tindakan | Di versi dataset ini, setiap pesanan memiliki minimal satu ulasan. |
+| 20 | products | product_category_name | Kosong | 610 | Diisi `Unknown` | Setiap produk pasti punya kategori, tapi datanya hilang. Label dibutuhkan untuk pengelompokan di grafik dan PivotTable. |
+| 21 | products | product_name_lenght, product_description_lenght, product_photos_qty | Null pada 610 produk yang sama | 610 | Dibiarkan null | Data hilang secara sistematis (bersamaan dengan kategori). Mengisi 0 akan menyesatkan, dan kolom ini tidak dipakai dalam analisis. |
+| 22 | products | product_weight_g dan kolom dimensi | Null | 2 | Dibiarkan null | Jumlahnya sangat sedikit. |
+| 23 | products | product_name_lenght, product_description_lenght | Salah ketik nama kolom dari sumber ("lenght") | – | Nama asli dipertahankan | Konsisten dengan dokumentasi dataset sumber. Salah ketik dicatat di sini. |
+| 24 | products / category | category_name_english | 2 kategori tidak memiliki terjemahan bahasa Inggris:<br>• `pc_gamer` (3 produk)<br>• `portateis_cozinha_e_preparadores_de_alimentos` (10 produk) | 13 | Diisi dengan nama Portugisnya | Supaya label tetap informatif, tidak kosong. |
+| 25 | Semua tabel | Kolom tanggal | Dalam beberapa kasus terbaca sebagai teks saat diimpor | – | Diubah menjadi Date/Time (locale: English US) | Dibutuhkan untuk menghitung lama pengiriman. |

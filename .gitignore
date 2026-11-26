@@ -1,0 +1,12 @@
+# Raw data (download from Kaggle, see data_raw/README.md)
+data_raw/*.csv
+data_raw/*.zip
+
+# Excel temporary / lock files
+~$*.xlsx
+~$*.xlsm
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
