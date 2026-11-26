@@ -179,4 +179,4 @@ Dataset disediakan oleh Olist dengan lisensi CC BY-NC-SA 4.0.
 
 ---
 
-**Penulis:** Visal Ady Yanuar · [ISI: URL LinkedIn] · [ISI: Email]
+**Penulis:** Visal Ady Yanuar · https://www.linkedin.com/in/visal-ady-yanuar-a5bb882b5/ · visalady04@gmail.com
